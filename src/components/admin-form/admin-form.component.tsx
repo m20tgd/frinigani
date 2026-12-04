@@ -73,7 +73,7 @@ const AdminForm: FC = () => {
         <label htmlFor="foodInput">Food</label>
       </div>
 
-      <div className="input-group input-group-sm guest-btn mb-3">
+      <div className="input-group input-group-sm guest-btn-group mb-3">
         <input
           type="text"
           className="form-control"
