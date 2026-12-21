@@ -1,0 +1,123 @@
+import { useMemo, useRef } from "react";
+import {
+  AssistantRuntimeProvider,
+  ComposerPrimitive,
+  MessagePrimitive,
+  ThreadPrimitive,
+  useLocalRuntime,
+  type ChatModelAdapter,
+} from "@assistant-ui/react";
+
+const endpoint = "/.netlify/functions/agentcore";
+
+function UserMessage() {
+  return (
+    <MessagePrimitive.Root className="d-flex justify-content-end">
+      <div
+        className="rounded px-3 py-2 bg-light text-dark"
+        style={{ whiteSpace: "pre-wrap", maxWidth: "80%" }}
+      >
+        <MessagePrimitive.Content />
+      </div>
+    </MessagePrimitive.Root>
+  );
+}
+
+function AssistantMessage() {
+  return (
+    <MessagePrimitive.Root className="d-flex justify-content-start">
+      <div
+        className="rounded px-3 py-2 bg-body-secondary text-body"
+        style={{ whiteSpace: "pre-wrap", maxWidth: "80%" }}
+      >
+        <MessagePrimitive.Content />
+      </div>
+    </MessagePrimitive.Root>
+  );
+}
+
+function createSessionId(): string {
+  return `bg-${crypto.randomUUID()}`;
+}
+
+export function RulesChat() {
+  const sessionIdRef = useRef<string>(createSessionId());
+
+  const adapter = useMemo<ChatModelAdapter>(
+    () => ({
+      async run({ messages, abortSignal }) {
+        // Grab the latest user message text
+        const lastUser = [...messages].reverse().find((m) => m.role === "user");
+
+        const prompt =
+          lastUser?.content
+            .filter(
+              (part): part is { type: "text"; text: string } =>
+                part.type === "text",
+            )
+            .map((part) => part.text)
+            .join("\n")
+            .trim() ?? "";
+
+        if (!prompt) {
+          throw new Error("Please enter a rules question.");
+        }
+
+        const res = await fetch(endpoint, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          signal: abortSignal,
+          body: JSON.stringify({
+            prompt,
+            sessionId: sessionIdRef.current,
+          }),
+        });
+
+        const data = (await res.json()) as {
+          ok: boolean;
+          reply?: string;
+          error?: string;
+        };
+
+        if (!res.ok || !data.ok) {
+          throw new Error(data.error || `Request failed (${res.status})`);
+        }
+
+        return {
+          content: [{ type: "text", text: data.reply ?? "" }],
+        };
+      },
+    }),
+    [],
+  );
+
+  const runtime = useLocalRuntime(adapter);
+
+  return (
+    <AssistantRuntimeProvider runtime={runtime}>
+      <ThreadPrimitive.Root
+        className="d-flex flex-column flex-grow-1 border rounded bg-body mb-2"
+        style={{ maxWidth: "42rem" }}
+      >
+        <ThreadPrimitive.Viewport className="flex-grow-1 overflow-auto p-3 d-flex flex-column gap-2">
+          <ThreadPrimitive.Messages
+            components={{
+              UserMessage,
+              AssistantMessage,
+            }}
+          />
+        </ThreadPrimitive.Viewport>
+
+        <ComposerPrimitive.Root className="d-flex gap-2 border-top p-2">
+          <ComposerPrimitive.Input
+            placeholder="Ask a rules question..."
+            className="form-control"
+          />
+          <ComposerPrimitive.Send className="btn btn-secondary px-4">
+            Send
+          </ComposerPrimitive.Send>
+        </ComposerPrimitive.Root>
+      </ThreadPrimitive.Root>
+    </AssistantRuntimeProvider>
+  );
+}

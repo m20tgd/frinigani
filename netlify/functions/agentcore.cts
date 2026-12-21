@@ -42,8 +42,6 @@ const ChatRequestBodySchema = z.object({
     .min(33, "sessionId must be at least 33 characters"),
 });
 
-type ChatRequestBody = z.infer<typeof ChatRequestBodySchema>;
-
 export default async (request: Request): Promise<Response> => {
   if (!harnessArn) {
     return Response.json(
