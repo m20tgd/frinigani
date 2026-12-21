@@ -17,10 +17,14 @@ function UserMessage() {
   return (
     <MessagePrimitive.Root className="d-flex justify-content-end">
       <div
-        className="rounded px-3 py-2 bg-light text-dark"
+        className="rounded-5 px-3 py-2 bg-info text-dark"
         style={{ whiteSpace: "pre-wrap", maxWidth: "80%" }}
       >
-        <MessagePrimitive.Content />
+        <MessagePrimitive.Content
+          components={{
+            Text: ({ text }) => <p className="mb-0">{text}</p>,
+          }}
+        />
       </div>
     </MessagePrimitive.Root>
   );
@@ -33,8 +37,8 @@ function AssistantMessage() {
   return (
     <MessagePrimitive.Root className="d-flex justify-content-start">
       <div
-        className="rounded px-3 py-2 bg-body-secondary text-body markdown-body"
-        style={{ maxWidth: "80%" }}
+        className="rounded-5 px-3 py-2 bg-body-secondary text-body markdown-body"
+        style={{ maxWidth: "90%" }}
       >
         {isRunning && isEmpty ? (
           <div className="d-flex align-items-center gap-2">
@@ -157,13 +161,13 @@ export function RulesChat() {
   return (
     <AssistantRuntimeProvider runtime={runtime}>
       <ThreadPrimitive.Root
-        className="d-flex flex-column flex-grow-1 border rounded bg-body mb-2"
+        className="d-flex flex-column flex-grow-1 border rounded-4 bg-body mb-2"
         style={{ maxWidth: "42rem" }}
       >
-        <ThreadPrimitive.Viewport className="flex-grow-1 overflow-auto p-3 d-flex flex-column gap-2">
+        <ThreadPrimitive.Viewport className="flex-grow-1 overflow-auto rounded-4 bg-light p-3 d-flex flex-column gap-2">
           <div className="d-flex justify-content-start">
             <div
-              className="rounded px-3 py-2 bg-body-secondary text-body"
+              className="rounded-5 px-3 py-2 bg-body-secondary text-body"
               style={{ whiteSpace: "pre-wrap", maxWidth: "80%" }}
             >
               Hi! I'm your board game buddy to assist with questions about board
