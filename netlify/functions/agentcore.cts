@@ -18,22 +18,6 @@ const client = new BedrockAgentCoreClient({
       : undefined,
 });
 
-async function extractStreamText(
-  stream: AsyncIterable<InvokeHarnessStreamOutput> | undefined,
-): Promise<string> {
-  if (!stream) return "";
-
-  let text = "";
-
-  for await (const chunk of stream) {
-    if ("contentBlockDelta" in chunk) {
-      text += chunk.contentBlockDelta?.delta?.text ?? "";
-    }
-  }
-
-  return text;
-}
-
 const ChatRequestBodySchema = z.object({
   prompt: z.string().trim().min(1, "prompt is required"),
   sessionId: z
@@ -41,6 +25,30 @@ const ChatRequestBodySchema = z.object({
     .trim()
     .min(33, "sessionId must be at least 33 characters"),
 });
+
+function harnessStreamToByteStream(
+  stream: AsyncIterable<InvokeHarnessStreamOutput>,
+): ReadableStream<Uint8Array> {
+  const encoder = new TextEncoder();
+
+  return new ReadableStream<Uint8Array>({
+    async start(controller) {
+      try {
+        for await (const chunk of stream) {
+          if ("contentBlockDelta" in chunk) {
+            const delta = chunk.contentBlockDelta?.delta?.text;
+            if (delta) {
+              controller.enqueue(encoder.encode(delta));
+            }
+          }
+        }
+        controller.close();
+      } catch (err) {
+        controller.error(err);
+      }
+    },
+  });
+}
 
 export default async (request: Request): Promise<Response> => {
   if (!harnessArn) {
@@ -58,7 +66,7 @@ export default async (request: Request): Promise<Response> => {
   }
 
   let prompt = "";
-  let sessionId = ``;
+  let sessionId = "";
 
   try {
     const body = await request.json();
@@ -70,9 +78,8 @@ export default async (request: Request): Promise<Response> => {
       );
     }
 
-    const { prompt: parsedPrompt, sessionId: parsedSessionId } = parsed.data;
-    prompt = parsedPrompt;
-    sessionId = parsedSessionId;
+    prompt = parsed.data.prompt;
+    sessionId = parsed.data.sessionId;
   } catch {
     return Response.json(
       { ok: false, error: "Invalid JSON body" },
@@ -92,15 +99,24 @@ export default async (request: Request): Promise<Response> => {
       ],
     });
 
-    const response = await client.send(command);
-    const reply = await extractStreamText(response.stream);
+    const response = await client.send(command, {
+      abortSignal: request.signal,
+    });
 
-    return Response.json({
-      ok: true,
-      region,
-      sessionId,
-      reply,
-      rawKeys: Object.keys(response),
+    if (!response.stream) {
+      return Response.json(
+        { ok: false, error: "No stream returned from AgentCore" },
+        { status: 502 },
+      );
+    }
+
+    return new Response(harnessStreamToByteStream(response.stream), {
+      status: 200,
+      headers: {
+        "Content-Type": "text/plain; charset=utf-8",
+        "Cache-Control": "no-cache, no-transform",
+        "X-Accel-Buffering": "no",
+      },
     });
   } catch (err) {
     const error = err as {

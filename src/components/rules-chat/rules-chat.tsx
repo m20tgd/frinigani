@@ -1,10 +1,13 @@
 import { useMemo, useRef } from "react";
+import Markdown from "react-markdown";
+import remarkGfm from "remark-gfm";
 import {
   AssistantRuntimeProvider,
   ComposerPrimitive,
   MessagePrimitive,
   ThreadPrimitive,
   useLocalRuntime,
+  useAuiState,
   type ChatModelAdapter,
 } from "@assistant-ui/react";
 
@@ -24,13 +27,40 @@ function UserMessage() {
 }
 
 function AssistantMessage() {
+  const isRunning = useAuiState((s) => s.message.status?.type === "running");
+  const isEmpty = useAuiState((s) => s.message.content.length === 0);
+
   return (
     <MessagePrimitive.Root className="d-flex justify-content-start">
       <div
-        className="rounded px-3 py-2 bg-body-secondary text-body"
-        style={{ whiteSpace: "pre-wrap", maxWidth: "80%" }}
+        className="rounded px-3 py-2 bg-body-secondary text-body markdown-body"
+        style={{ maxWidth: "80%" }}
       >
-        <MessagePrimitive.Content />
+        {isRunning && isEmpty ? (
+          <div className="d-flex align-items-center gap-2">
+            <span
+              className="spinner-border spinner-border-sm"
+              role="status"
+              aria-hidden="true"
+            />
+            <span>Thinking...</span>
+          </div>
+        ) : (
+          <MessagePrimitive.Content
+            components={{
+              Text: ({ text, status }) =>
+                status.type === "running" && !text ? (
+                  <span
+                    className="spinner-border spinner-border-sm"
+                    role="status"
+                    aria-label="Loading"
+                  />
+                ) : (
+                  <Markdown remarkPlugins={[remarkGfm]}>{text}</Markdown>
+                ),
+            }}
+          />
+        )}
       </div>
     </MessagePrimitive.Root>
   );
@@ -45,7 +75,7 @@ export function RulesChat() {
 
   const adapter = useMemo<ChatModelAdapter>(
     () => ({
-      async run({ messages, abortSignal }) {
+      async *run({ messages, abortSignal }) {
         // Grab the latest user message text
         const lastUser = [...messages].reverse().find((m) => m.role === "user");
 
@@ -73,19 +103,50 @@ export function RulesChat() {
           }),
         });
 
-        const data = (await res.json()) as {
-          ok: boolean;
-          reply?: string;
-          error?: string;
-        };
-
-        if (!res.ok || !data.ok) {
-          throw new Error(data.error || `Request failed (${res.status})`);
+        if (!res.ok) {
+          let message = `Request failed (${res.status})`;
+          try {
+            const errData = (await res.json()) as {
+              error?: string;
+              message?: string;
+            };
+            message = errData.error || errData.message || message;
+          } catch {
+            // Fall back to default status message if body isn't JSON
+          }
+          throw new Error(message);
         }
 
-        return {
-          content: [{ type: "text", text: data.reply ?? "" }],
-        };
+        if (!res.body) {
+          throw new Error("No response stream returned from server.");
+        }
+
+        const reader = res.body.getReader();
+        const decoder = new TextDecoder();
+        let accumulated = "";
+
+        try {
+          while (true) {
+            const { done, value } = await reader.read();
+            if (done) break;
+
+            accumulated += decoder.decode(value, { stream: true });
+            yield {
+              content: [{ type: "text", text: accumulated }],
+            };
+          }
+
+          const tail = decoder.decode();
+          if (tail) {
+            accumulated += tail;
+          }
+
+          yield {
+            content: [{ type: "text", text: accumulated }],
+          };
+        } finally {
+          reader.releaseLock();
+        }
       },
     }),
     [],
@@ -100,18 +161,16 @@ export function RulesChat() {
         style={{ maxWidth: "42rem" }}
       >
         <ThreadPrimitive.Viewport className="flex-grow-1 overflow-auto p-3 d-flex flex-column gap-2">
-          <ThreadPrimitive.Empty>
-            <div className="d-flex justify-content-start">
-              <div
-                className="rounded px-3 py-2 bg-body-secondary text-body"
-                style={{ whiteSpace: "pre-wrap", maxWidth: "80%" }}
-              >
-                Hi! I'm your board game buddy to assist with questions about
-                rules. Ask me about the rules for a specific game or ask for a
-                list of the games I know the rules for.
-              </div>
+          <div className="d-flex justify-content-start">
+            <div
+              className="rounded px-3 py-2 bg-body-secondary text-body"
+              style={{ whiteSpace: "pre-wrap", maxWidth: "80%" }}
+            >
+              Hi! I'm your board game buddy to assist with questions about board
+              game rules. Ask me about the rules for a specific game or ask for
+              a list of the games I know the rules for.
             </div>
-          </ThreadPrimitive.Empty>
+          </div>
           <ThreadPrimitive.Messages
             components={{
               UserMessage,
