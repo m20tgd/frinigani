@@ -100,6 +100,18 @@ export function RulesChat() {
         style={{ maxWidth: "42rem" }}
       >
         <ThreadPrimitive.Viewport className="flex-grow-1 overflow-auto p-3 d-flex flex-column gap-2">
+          <ThreadPrimitive.Empty>
+            <div className="d-flex justify-content-start">
+              <div
+                className="rounded px-3 py-2 bg-body-secondary text-body"
+                style={{ whiteSpace: "pre-wrap", maxWidth: "80%" }}
+              >
+                Hi! I'm your board game buddy to assist with questions about
+                rules. Ask me about the rules for a specific game or ask for a
+                list of the games I know the rules for.
+              </div>
+            </div>
+          </ThreadPrimitive.Empty>
           <ThreadPrimitive.Messages
             components={{
               UserMessage,
@@ -110,7 +122,7 @@ export function RulesChat() {
 
         <ComposerPrimitive.Root className="d-flex gap-2 border-top p-2">
           <ComposerPrimitive.Input
-            placeholder="Ask a rules question..."
+            placeholder="Ask a question..."
             className="form-control"
           />
           <ComposerPrimitive.Send className="btn btn-secondary px-4">
