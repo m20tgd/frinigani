@@ -1,4 +1,4 @@
-import { RulesChat } from "../../components/rules-chat/rules-chat";
+import { RulesChat } from "../../components/rules-chat/rules-chat.component";
 import { useEffect } from "react";
 
 const BoardGameBuddy = () => {

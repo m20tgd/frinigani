@@ -10,6 +10,8 @@ const harnessArn = process.env.AGENTCORE_ARN;
 const accessKeyId = process.env.AGENTCORE_ACCESS_KEY_ID;
 const secretAccessKey = process.env.AGENTCORE_SECRET_ACCESS_KEY;
 
+const STREAM_TIMEOUT_MS = 30_000;
+
 const client = new BedrockAgentCoreClient({
   region,
   credentials:
@@ -19,7 +21,11 @@ const client = new BedrockAgentCoreClient({
 });
 
 const ChatRequestBodySchema = z.object({
-  prompt: z.string().trim().min(1, "prompt is required"),
+  prompt: z
+    .string()
+    .trim()
+    .min(1, "prompt is required")
+    .max(1000, "prompt must be at most 1000 characters"),
   sessionId: z
     .string()
     .trim()
@@ -28,13 +34,26 @@ const ChatRequestBodySchema = z.object({
 
 function harnessStreamToByteStream(
   stream: AsyncIterable<InvokeHarnessStreamOutput>,
+  signal: AbortSignal,
 ): ReadableStream<Uint8Array> {
   const encoder = new TextEncoder();
 
   return new ReadableStream<Uint8Array>({
     async start(controller) {
+      const onAbort = () => {
+        controller.error(
+          signal.reason ?? new DOMException("Stream aborted", "AbortError"),
+        );
+      };
+
+      if (signal.aborted) {
+        onAbort();
+        return;
+      }
+      signal.addEventListener("abort", onAbort, { once: true });
       try {
         for await (const chunk of stream) {
+          if (signal.aborted) break;
           if ("contentBlockDelta" in chunk) {
             const delta = chunk.contentBlockDelta?.delta?.text;
             if (delta) {
@@ -42,10 +61,20 @@ function harnessStreamToByteStream(
             }
           }
         }
-        controller.close();
+        if (!signal.aborted) {
+          controller.close();
+        }
       } catch (err) {
-        controller.error(err);
+        if (!signal.aborted) {
+          controller.error(err);
+        }
+      } finally {
+        signal.removeEventListener("abort", onAbort);
       }
+    },
+    cancel(reason) {
+      signal.removeEventListener?.("abort", () => {});
+      void reason;
     },
   });
 }
@@ -87,6 +116,9 @@ export default async (request: Request): Promise<Response> => {
     );
   }
 
+  const timeoutSignal = AbortSignal.timeout(STREAM_TIMEOUT_MS);
+  const combinedSignal = AbortSignal.any([request.signal, timeoutSignal]);
+
   try {
     const command = new InvokeHarnessCommand({
       harnessArn,
@@ -98,9 +130,8 @@ export default async (request: Request): Promise<Response> => {
         },
       ],
     });
-
     const response = await client.send(command, {
-      abortSignal: request.signal,
+      abortSignal: combinedSignal,
     });
 
     if (!response.stream) {
@@ -110,15 +141,24 @@ export default async (request: Request): Promise<Response> => {
       );
     }
 
-    return new Response(harnessStreamToByteStream(response.stream), {
-      status: 200,
-      headers: {
-        "Content-Type": "text/plain; charset=utf-8",
-        "Cache-Control": "no-cache, no-transform",
-        "X-Accel-Buffering": "no",
+    return new Response(
+      harnessStreamToByteStream(response.stream, combinedSignal),
+      {
+        status: 200,
+        headers: {
+          "Content-Type": "text/plain; charset=utf-8",
+          "Cache-Control": "no-cache, no-transform",
+          "X-Accel-Buffering": "no",
+        },
       },
-    });
+    );
   } catch (err) {
+    if (timeoutSignal.aborted) {
+      return Response.json(
+        { ok: false, code: "TIMEOUT", error: "Rules lookup timed out." },
+        { status: 504 },
+      );
+    }
     const error = err as {
       name?: string;
       message?: string;
