@@ -3,7 +3,17 @@ import {
   InvokeHarnessCommand,
   InvokeHarnessStreamOutput,
 } from "@aws-sdk/client-bedrock-agentcore";
+import type { Config } from "@netlify/functions";
 import { z } from "zod";
+
+export const config: Config = {
+  path: "/.netlify/functions/agentcore",
+  rateLimit: {
+    windowLimit: 20,
+    windowSize: 60,
+    aggregateBy: ["ip", "domain"],
+  },
+};
 
 const region = process.env.AGENTCORE_AWS_REGION || "eu-west-2";
 const harnessArn = process.env.AGENTCORE_ARN;
