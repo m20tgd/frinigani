@@ -114,9 +114,12 @@ export const RulesChat: FC = () => {
     <AssistantRuntimeProvider runtime={runtime}>
       <ThreadPrimitive.Root
         className="d-flex flex-column flex-grow-1 border rounded-4 bg-body mb-2"
-        style={{ maxWidth: "42rem" }}
+        style={{ maxWidth: "42rem", height: "100%", minHeight: 0 }}
       >
-        <ThreadPrimitive.Viewport className="flex-grow-1 overflow-auto rounded-4 bg-light p-3 d-flex flex-column gap-2">
+        <ThreadPrimitive.Viewport
+          className="flex-grow-1 overflow-auto rounded-4 bg-light p-3 d-flex flex-column gap-2"
+          style={{ minHeight: 0 }}
+        >
           <div className="d-flex justify-content-start">
             <div
               className="rounded-5 px-3 py-2 bg-body-secondary text-body"

@@ -1,6 +1,8 @@
 import { useAuiState, ComposerPrimitive } from "@assistant-ui/react";
 import type { FC } from "react";
 
+import "./chat-composer.style.scss";
+
 export const ChatComposer: FC = () => {
   const isRunning = useAuiState((s) => s.thread.isRunning);
 
@@ -8,8 +10,7 @@ export const ChatComposer: FC = () => {
     <ComposerPrimitive.Root className="d-flex gap-2 border-top p-2">
       <ComposerPrimitive.Input
         placeholder="Ask a question..."
-        className="form-control"
-        disabled={isRunning}
+        className="form-control rules-composer-input"
       />
       <ComposerPrimitive.Send
         className="btn btn-secondary px-4"
