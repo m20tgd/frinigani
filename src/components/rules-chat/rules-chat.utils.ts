@@ -1,4 +1,8 @@
 export function getFriendlyErrorMessage(err: unknown, status?: number): string {
+  if (status === 403) {
+    return "Access restricted to the United Kingdom.";
+  }
+
   if (status === 429) {
     return "Too many rules questions at once—give it a moment and try again.";
   }

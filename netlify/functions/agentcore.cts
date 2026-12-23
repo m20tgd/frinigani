@@ -7,7 +7,6 @@ import type { Config } from "@netlify/functions";
 import { z } from "zod";
 
 export const config: Config = {
-  path: "/.netlify/functions/agentcore",
   rateLimit: {
     windowLimit: 20,
     windowSize: 60,
