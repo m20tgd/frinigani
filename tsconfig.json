@@ -20,6 +20,7 @@
     "noUnusedParameters": true,
     "noFallthroughCasesInSwitch": true
   },
-  "include": ["src", "netlify/functions"],
+  "include": ["src"],
+  "exclude": ["netlify/functions"],
   "references": [{ "path": "./tsconfig.node.json" }]
 }
